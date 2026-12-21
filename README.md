@@ -11,12 +11,22 @@ Den Ordner `ErosionsRelief` in Processing 4 öffnen (der Ordnername muss zur Dat
 
 ## Pipeline
 
-1. **Terrain**: Noise mit Verwirbelung, Plateaus für Tafelberge, optionaler Randabfall
-2. **Erosion**: hydraulische Tropfensimulation mit harten Gesteinsbändern und harter
+1. **Ausgangsform**: wahlweise
+   - *Noise*: Noise mit Verwirbelung
+   - *GPX-Höhen*: Höhenprofil eines GPX-Tracks, per inverser Distanzgewichtung zur Fläche interpoliert
+   - *Growth*: Differential Growth, eine wachsende, sich faltende Kurve, als *Tafelberg*
+     (Innenfläche hoch, die Falten werden zu Canyons) oder als *Grat* (Linie hoch)
+
+   Jede Quelle lässt sich mit Noise mischen. Danach folgen Plateaus für Tafelberge und
+   ein optionaler Randabfall.
+2. **Fluss** (optional, zu jeder Quelle): eine offene Growth-Kurve mäandert talwärts
+   und wird eingeschnitten. Tropfen, die den Fluss erreichen, werden abtransportiert,
+   dadurch bleibt das Flussbett offen und Seitencanyons laufen darauf zu.
+3. **Erosion**: hydraulische Tropfensimulation mit harten Gesteinsbändern und harter
    Deckschicht auf Plateauhöhe, was Stufen und Steilwände ergibt
-3. **Lagen**: Marching Squares, exakt verkettete und geschlossene Pfade, Chaikin-Glättung,
+4. **Lagen**: Marching Squares, exakt verkettete und geschlossene Pfade, Chaikin-Glättung,
    Verschachtelung (Flächen/Löcher) mit normierter Wicklung
-4. **Rendern**: jede Lage wirft einen weichen Schatten auf die Lagen darunter,
+5. **Rendern**: jede Lage wirft einen weichen Schatten auf die Lagen darunter,
    dazu Kantenlicht und Kantenschatten; berechnet in Streifen, damit auch 50+ MP
    mit wenig Speicher gehen
 
@@ -25,8 +35,10 @@ Den Ordner `ErosionsRelief` in Processing 4 öffnen (der Ordnername muss zur Dat
 | Taste | Funktion |
 |---|---|
 | Auf / Ab | Parameter wählen |
+| Tab | nächste Parametergruppe |
 | Links / Rechts | Wert ändern (Shift = x10) |
 | R | neuer Seed |
+| G | GPX-Datei laden |
 | Leertaste | Erosion pausieren / fortsetzen |
 | E | Erosion neu starten |
 | V | Ansicht: Relief / Höhenkarte / Konturen |
@@ -39,11 +51,22 @@ Den Ordner `ErosionsRelief` in Processing 4 öffnen (der Ordnername muss zur Dat
 
 ## Parameter
 
+Mit `Tab` springt man zur nächsten Gruppe. Im HUD ist nur die aktive Gruppe aufgeklappt.
+
 **Format**: Format (A4 bis A1), Ausrichtung, Export-dpi, Rasterauflösung (256 bis 1024
 Punkte auf der langen Seite). Ein feineres Raster gibt mehr Detail, die Erosion dauert
 aber deutlich länger (Raster 512 auf A2: etwa 15 s).
 
+**Ausgangsform**: Quelle (Noise, GPX-Höhen, Growth), Noise-Anteil, GPX-Glättung
+(Radius der Interpolation, relativ zur langen Seite), Growth-Form (Tafelberg, Grat),
+Growth-Start (Kreis oder GPX-Pfad), Growth-Schritte (wie weit die Kurve wächst,
+ab etwa 500 füllt sie das Blatt), Growth-Abstand in mm (Faltenbreite).
+
 **Terrain**: Seed, Noise-Skala, Oktaven, Verwirbelung, Plateau-Höhe und -Stärke, Randabfall.
+
+**Fluss**: Tiefe (0 = aus, sichtbar ab etwa 0.3), Breite in mm, Mäander (Wachstumsschritte),
+folgt Tal (wie stark der Lauf in Senken gezogen wird), Start (Linie über die lange
+Seite oder GPX-Pfad).
 
 **Erosion**: Tropfenanzahl (in Tausend, bezogen auf ein 256er-Raster, die Dichte bleibt
 also bei jedem Raster gleich), Erosionsrate, Ablagerung, Trägheit, Schichthärte,
@@ -58,6 +81,14 @@ Kantenlicht, Palette (Mancos, Papier, Wüste, Gletscher, Grau).
 
 Alle Schatten- und Kantenmaße sind in mm angegeben, Vorschau und Export sehen
 daher gleich aus, egal mit welcher dpi-Zahl.
+
+## GPX
+
+Mit `G` eine GPX-Datei wählen. Liegt eine Datei `data/track.gpx` im Sketch-Ordner, wird sie
+beim Start automatisch geladen. Gelesen werden Track- und Routenpunkte mit Höhe (`ele`).
+Der Track wird abstandstreu genähert projiziert und auf 80 % der Fläche eingepasst.
+In der Ansicht *Höhenkarte* (`V`) sind GPX-Pfad (orange), Growth-Kurve (türkis) und
+Fluss (blau) eingeblendet. Zum Ausprobieren liegt `examples/beispiel_rundweg.gpx` bei.
 
 ## Export
 
@@ -77,7 +108,9 @@ liegt nie im Speicher, A2 @ 360 dpi läuft mit unter 1 GB Heap in etwa 30 s pro 
 | Tab | Inhalt |
 |---|---|
 | `ErosionsRelief.pde` | Konstanten, Parameter, Setup/Draw, HUD, Eingabe |
-| `Terrain.pde` | Höhenfeld und Höhenkarten-Ansicht |
+| `Terrain.pde` | Höhenfeld: Quelle, Mischung, Plateaus, Fluss; Höhenkarten-Ansicht |
+| `Gpx.pde` | GPX lesen, projizieren, Höhenfeld aus dem Höhenprofil |
+| `Growth.pde` | Differential Growth, Tafelberg/Grat, Fluss, Kurven-Overlay |
 | `Erosion.pde` | Tropfensimulation |
 | `Contours.pde` | Marching Squares, Verschachtelung, Glättung, Konturansicht |
 | `Render.pde` | Streifen-Renderer mit Schatten und Kantenlicht |

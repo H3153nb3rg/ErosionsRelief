@@ -93,6 +93,7 @@ void droplet() {
     }
     px += dx; py += dy;
     if (px < 0 || px >= gw - 1 || py < 0 || py >= gh - 1) break;
+    if (riverMask != null && riverMask[(int) (py + 0.5) * gw + (int) (px + 0.5)] > 0.6) break;   // vom Fluss abtransportiert
 
     heightGrad(px, py);
     float dh = hg[2] - hOld;

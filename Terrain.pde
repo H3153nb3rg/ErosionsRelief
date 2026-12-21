@@ -9,44 +9,80 @@ void regenerateTerrain() {
   noiseSeed(pSeed.i());
   randomSeed(pSeed.i());
   noiseDetail(pOct.i(), 0.5);
-  base = new float[gw * gh];
+  growthX = growthY = riverX = riverY = null;
+  riverMask = null;
+  projectGpx();
+
+  // 1) Ausgangsform: Noise, GPX-Höhenprofil oder Differential Growth, mit Noise gemischt
+  float[] nf = noiseField();
+  float[] f = nf;
+  int src = pSource.i();
+  if (src == 1) {
+    if (gpxGX != null) f = mixFields(gpxField(), nf, pMix.v);
+    else flash("Keine GPX geladen (G), Quelle Noise wird verwendet");
+  } else if (src == 2) {
+    f = mixFields(growthField(), nf, pMix.v);
+  }
+  normalize(f);
+
+  // 2) Randabfall und Tafelberge
+  float pl = pPlat.v, ps = pPlatS.v, fall = pFall.v;
+  for (int j = 0; j < gh; j++) {
+    for (int i = 0; i < gw; i++) {
+      int k = j * gw + i;
+      float v = f[k];
+      if (fall > 0) {
+        float u = i / (gw - 1.0), w = j / (gh - 1.0);
+        float d = min(min(u, 1 - u), min(w, 1 - w)) * 2;
+        v *= smooth01(0, fall, d);
+      }
+      if (v > pl) v = pl + (v - pl) * (1 - ps);
+      f[k] = v;
+    }
+  }
+
+  // 3) optional: mäandernder Fluss
+  if (pRivD.v > 0) carveRiver(f);
+
+  float mx2 = 0;
+  for (float v : f) mx2 = max(mx2, v);
+  if (mx2 > 0) {
+    for (int k = 0; k < f.length; k++) f[k] /= mx2;
+    capLevel = min(1, pl / mx2);
+  }
+  base = f;
+  restartErosion();
+}
+
+float[] noiseField() {
+  float[] f = new float[gw * gh];
   float sc = pScale.v, warp = pWarp.v;
   float gl = max(gw, gh);              // Noise-Koordinaten über die lange Seite: Form unabhängig vom Raster
-  float mn = Float.MAX_VALUE, mx = -Float.MAX_VALUE;
   for (int j = 0; j < gh; j++) {
     for (int i = 0; i < gw; i++) {
       float x = i / gl * sc;
       float y = j / gl * sc;
       float wx = (noise(x * 0.5 + 31.7, y * 0.5 + 11.3) - 0.5) * 2 * warp;
       float wy = (noise(x * 0.5 + 73.1, y * 0.5 + 57.9) - 0.5) * 2 * warp;
-      float v = noise(x + wx, y + wy);
-      base[j * gw + i] = v;
-      mn = min(mn, v);
-      mx = max(mx, v);
+      f[j * gw + i] = noise(x + wx, y + wy);
     }
   }
-  float range = max(0.000001, mx - mn);
-  float pl = pPlat.v, ps = pPlatS.v, fall = pFall.v;
-  float mx2 = 0;
-  for (int j = 0; j < gh; j++) {
-    for (int i = 0; i < gw; i++) {
-      int k = j * gw + i;
-      float v = (base[k] - mn) / range;
-      if (fall > 0) {
-        float u = i / (gw - 1.0), w = j / (gh - 1.0);
-        float d = min(min(u, 1 - u), min(w, 1 - w)) * 2;
-        v *= smooth01(0, fall, d);
-      }
-      if (v > pl) v = pl + (v - pl) * (1 - ps);   // Tafelberge
-      base[k] = v;
-      mx2 = max(mx2, v);
-    }
-  }
-  if (mx2 > 0) {
-    for (int k = 0; k < base.length; k++) base[k] /= mx2;
-    capLevel = min(1, pl / mx2);
-  }
-  restartErosion();
+  normalize(f);
+  return f;
+}
+
+void normalize(float[] f) {
+  float mn = Float.MAX_VALUE, mx = -Float.MAX_VALUE;
+  for (float v : f) { mn = min(mn, v); mx = max(mx, v); }
+  float r = max(0.000001, mx - mn);
+  for (int i = 0; i < f.length; i++) f[i] = (f[i] - mn) / r;
+}
+
+float[] mixFields(float[] a, float[] b, float m) {
+  normalize(a);
+  float[] o = new float[a.length];
+  for (int i = 0; i < a.length; i++) o[i] = a[i] * (1 - m) + b[i] * m;
+  return o;
 }
 
 // Höhenkarte mit Schummerung für die Ansicht "Höhenkarte"

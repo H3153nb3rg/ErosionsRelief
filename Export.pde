@@ -219,6 +219,7 @@ void writeParams(String d) {
   w.println("Export (px) = " + exportW() + " x " + exportH());
   w.println("Raster = " + gw + " x " + gh);
   w.println("Tropfen berechnet = " + dropsDone);
+  w.println("GPX = " + (gpxLoaded() ? gpxFile : "-"));
   for (Param p : params) w.println(p.name + " = " + p.show());
   StringBuilder sb = new StringBuilder();
   for (int k = 0; k < levels.length; k++) sb.append(k == 0 ? "" : ", ").append(F(levels[k]));

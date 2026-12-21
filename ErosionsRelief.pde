@@ -9,16 +9,19 @@
  *
  * Tabs:
  *   ErosionsRelief  Konstanten, Parameter, Setup/Draw, HUD, Eingabe
- *   Terrain         Höhenfeld
+ *   Terrain         Höhenfeld (Quelle Noise / GPX / Growth, Mischung, Fluss)
+ *   Gpx             GPX einlesen, projizieren, Höhenfeld aus dem Höhenprofil
+ *   Growth          Differential Growth (Tafelberg/Grat als Quelle, mäandernder Fluss)
  *   Erosion         Tropfensimulation
  *   Contours        Marching Squares, Verschachtelung, Glättung
  *   Render          Streifen-Renderer mit Schatten und Kantenlicht
  *   Export          TIFF/PNG (gestreamt, mit dpi), SVG, Höhenkarte, Parameter
  *
  * Tasten:
- *   Auf/Ab        Parameter wählen
+ *   Auf/Ab        Parameter wählen         Tab  nächste Gruppe
  *   Links/Rechts  Wert ändern (Shift = x10)
  *   R             neuer Seed
+ *   G             GPX-Datei laden (data/track.gpx wird beim Start automatisch geladen)
  *   Leertaste     Erosion pausieren / fortsetzen
  *   E             Erosion neu starten
  *   V             Ansicht: Relief / Höhenkarte / Konturen
@@ -87,6 +90,8 @@ class Param {
 
 ArrayList<Param> params = new ArrayList<Param>();
 Param pFormat, pOrient, pDpi, pGrid;
+Param pSource, pMix, pGpxSm, pGrForm, pGrStart, pGrSteps, pGrDist;
+Param pRivD, pRivW, pRivSteps, pRivBias, pRivStart;
 Param pSeed, pScale, pOct, pWarp, pPlat, pPlatS, pFall;
 Param pDrops, pErode, pDepos, pInert, pHard, pFreq;
 Param pLayers, pMode, pFrame, pQuant, pSmooth, pMinA;
@@ -95,11 +100,19 @@ Param pLight, pShLen, pShSoft, pShStr, pEdge, pPal;
 Param addP(Param p) { params.add(p); return p; }
 
 void initParams() {
-  String Fm = "Format", T = "Terrain", E = "Erosion", Lg = "Lagen", R = "Darstellung";
+  String Fm = "Format", A = "Ausgangsform", T = "Terrain", Fl = "Fluss", E = "Erosion", Lg = "Lagen", R = "Darstellung";
   pFormat = addP(new Param(Fm, "Format",           2, 0, FORMAT_NAMES.length - 1, 1, true, LV_FORMAT).withLabels(FORMAT_NAMES));
   pOrient = addP(new Param(Fm, "Ausrichtung",      0, 0, 1, 1, true, LV_FORMAT).withLabels(new String[] { "Hoch", "Quer" }));
   pDpi    = addP(new Param(Fm, "Export dpi",       360, 72, 1200, 10, true, LV_EXPORT));
   pGrid   = addP(new Param(Fm, "Raster",           2, 0, GRID_OPTIONS.length - 1, 1, true, LV_FORMAT).withLabels(GRID_NAMES));
+
+  pSource  = addP(new Param(A, "Quelle",           0, 0, 2, 1, true, LV_TERRAIN).withLabels(new String[] { "Noise", "GPX-Höhen", "Growth" }));
+  pMix     = addP(new Param(A, "Noise-Anteil",     0.3, 0, 1, 0.05, false, LV_TERRAIN));
+  pGpxSm   = addP(new Param(A, "GPX Glättung",     0.06, 0.01, 0.5, 0.01, false, LV_TERRAIN));
+  pGrForm  = addP(new Param(A, "Growth Form",      0, 0, 1, 1, true, LV_TERRAIN).withLabels(new String[] { "Tafelberg", "Grat" }));
+  pGrStart = addP(new Param(A, "Growth Start",     0, 0, 1, 1, true, LV_TERRAIN).withLabels(new String[] { "Kreis", "GPX-Pfad" }));
+  pGrSteps = addP(new Param(A, "Growth Schritte",  250, 0, 3000, 10, true, LV_TERRAIN));
+  pGrDist  = addP(new Param(A, "Growth Abstand mm",12, 2, 60, 0.5, false, LV_TERRAIN));
 
   pSeed   = addP(new Param(T,  "Seed",             1234, 0, 99999, 1, true, LV_TERRAIN));
   pScale  = addP(new Param(T,  "Noise-Skala",      3.0, 0.5, 12, 0.1, false, LV_TERRAIN));
@@ -108,6 +121,12 @@ void initParams() {
   pPlat   = addP(new Param(T,  "Plateau-Höhe",     0.72, 0.3, 1.0, 0.01, false, LV_TERRAIN));
   pPlatS  = addP(new Param(T,  "Plateau-Stärke",   0.8, 0, 1, 0.05, false, LV_TERRAIN));
   pFall   = addP(new Param(T,  "Randabfall",       0.0, 0, 1, 0.05, false, LV_TERRAIN));
+
+  pRivD     = addP(new Param(Fl, "Fluss Tiefe",      0, 0, 0.8, 0.02, false, LV_TERRAIN));
+  pRivW     = addP(new Param(Fl, "Fluss Breite mm",  6, 1, 40, 0.5, false, LV_TERRAIN));
+  pRivSteps = addP(new Param(Fl, "Fluss Mäander",    120, 0, 1000, 10, true, LV_TERRAIN));
+  pRivBias  = addP(new Param(Fl, "Fluss folgt Tal",  0.5, 0, 1, 0.05, false, LV_TERRAIN));
+  pRivStart = addP(new Param(Fl, "Fluss Start",      0, 0, 1, 1, true, LV_TERRAIN).withLabels(new String[] { "Linie", "GPX-Pfad" }));
 
   pDrops  = addP(new Param(E,  "Tropfen (Tsd.)",   200, 0, 2000, 10, true, LV_EROSION));
   pErode  = addP(new Param(E,  "Erosionsrate",     0.3, 0.01, 1, 0.01, false, LV_EROSION));
@@ -161,6 +180,8 @@ void setup() {
   surface.setTitle("ErosionsRelief");
   hudFont = createFont("Monospaced", 12);
   initParams();
+  File def = new File(dataPath("track.gpx"));
+  if (def.exists()) loadGpx(def.getAbsolutePath());
   applyFormat();
 }
 
@@ -192,6 +213,13 @@ int exportH() { return round(sheetH / 25.4 * pDpi.i()); }
 void draw() {
   background(24);
 
+  if (pendingGpx != null) {
+    String p = pendingGpx;
+    pendingGpx = null;
+    loadGpx(p);
+    if (gpxLoaded()) regenerateTerrain();
+  }
+
   if (eroding && !paused) {
     int n = min(dropsPerFrame, targetDrops() - dropsDone);
     for (int i = 0; i < n; i++) droplet();
@@ -218,6 +246,7 @@ void draw() {
   } else if (view == 1) {
     if (heightImgDirty || heightImg == null) updateHeightImg();
     image(heightImg, px0, py0, pw, ph);
+    drawCurveOverlay();
   } else {
     drawContourView();
   }
@@ -247,14 +276,19 @@ void drawHud() {
   rect(6, 6, 340, hudH, 6);
   int x = 14, y = 12, lh = 15;
   String lastGroup = "";
+  String selGroup = params.get(selIdx).group;
   for (int i = 0; i < params.size(); i++) {
     Param p = params.get(i);
+    boolean open = p.group.equals(selGroup);
     if (!p.group.equals(lastGroup)) {
       fill(255, 185, 90);
-      text(p.group, x, y);
+      int cnt = 0;
+      for (Param q : params) if (q.group.equals(p.group)) cnt++;
+      text((open ? "- " : "+ ") + p.group + (open ? "" : "  (" + cnt + ")"), x, y);
       y += lh;
       lastGroup = p.group;
     }
+    if (!open) continue;
     boolean sel = (i == selIdx);
     fill(sel ? color(255, 230, 120) : color(215));
     text((sel ? "> " : "  ") + String.format("%-18s", p.name) + p.show(), x, y);
@@ -265,6 +299,7 @@ void drawHud() {
   float mp = exportW() * (float) exportH() / 1e6;
   text("Blatt " + round(sheetW) + " x " + round(sheetH) + " mm   Raster " + gw + " x " + gh, x, y); y += lh;
   text("Export " + exportW() + " x " + exportH() + " px (" + String.format(Locale.US, "%.1f", mp) + " MP)", x, y); y += lh;
+  text(gpxInfo(), x, y); y += lh;
   String ero = "Erosion: " + (dropsDone / 1000) + "k / " + (targetDrops() / 1000) + "k"
     + (eroding ? (paused ? "  (Pause)" : "  läuft") : "  fertig");
   text(ero, x, y); y += lh;
@@ -272,6 +307,7 @@ void drawHud() {
   text("Kontur " + contourMs + " ms   Vorschau " + renderMs + " ms", x, y); y += lh + 4;
   fill(170);
   text("Auf/Ab wählen  Links/Rechts ändern (Shift x10)", x, y); y += lh;
+  text("Tab nächste Gruppe  G GPX laden", x, y); y += lh;
   text("R Seed  Leer Pause  E Erosion neu", x, y); y += lh;
   text("V Ansicht  H HUD", x, y); y += lh;
   text("T TIFF  P PNG  S SVG  M Höhenkarte  X alles", x, y); y += lh;
@@ -299,7 +335,15 @@ void keyPressed() {
     else if (keyCode == RIGHT) changeParam(1);
     return;
   }
+  if (key == TAB) {
+    String g0 = params.get(selIdx).group;
+    int n = params.size(), i = selIdx;
+    do { i = (i + 1) % n; } while (params.get(i).group.equals(g0) && i != selIdx);
+    selIdx = i;
+    return;
+  }
   switch (Character.toLowerCase(key)) {
+    case 'g': selectInput("GPX-Datei wählen", "gpxSelected"); break;
     case 'r': pSeed.v = floor(random(100000)); onChange(pSeed); break;
     case ' ': paused = !paused; break;
     case 'e': restartErosion(); break;
