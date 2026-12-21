@@ -290,8 +290,10 @@ void drawHud() {
     }
     if (!open) continue;
     boolean sel = (i == selIdx);
-    fill(sel ? color(255, 230, 120) : color(215));
-    text((sel ? "> " : "  ") + String.format("%-18s", p.name) + p.show(), x, y);
+    String note = paramNote(p);
+    if (note == null) fill(sel ? color(255, 230, 120) : color(215));
+    else fill(sel ? color(170, 150, 90) : color(110));
+    text((sel ? "> " : "  ") + String.format("%-18s", p.name) + p.show() + (note == null ? "" : "  (" + note + ")"), x, y);
     y += lh;
   }
   y += 6;
@@ -316,6 +318,19 @@ void drawHud() {
     text(msg, x, y); y += lh;
   }
   hudH = y;
+}
+
+// null = Parameter wirkt; sonst kurzer Hinweis, warum er gerade nichts bewirkt
+String paramNote(Param p) {
+  boolean growth = pSource.i() == 2, gpxSrc = pSource.i() == 1, river = pRivD.v > 0;
+  if (p == pMix && pSource.i() == 0) return "nur GPX/Growth";
+  if (p == pGpxSm && !gpxSrc) return "nur Quelle GPX";
+  if ((p == pGrForm || p == pGrStart || p == pGrSteps || p == pGrDist) && !growth) return "nur Quelle Growth";
+  if (p == pGrStart && pGrStart.i() == 1 && !gpxLoaded()) return "keine GPX";
+  if ((p == pRivW || p == pRivSteps || p == pRivBias || p == pRivStart) && !river) return "Tiefe = 0";
+  if (p == pRivStart && pRivStart.i() == 1 && !gpxLoaded()) return "keine GPX";
+  if (p == pFrame && pMode.i() != 0) return "nur Passepartout";
+  return null;
 }
 
 void flash(String s) {
@@ -375,6 +390,11 @@ void changeParam(int dir) {
 
 void onChange(Param p) {
   if (p.level == LV_EXPORT) return;
+  // Growth-Strukturen sind feiner als Noise: zu viel Erosion füllt die Rinnen zu einem Plateau auf
+  if (p == pSource && pSource.i() == 2 && pDrops.v > 80) {
+    pDrops.v = 60;
+    flash("Tropfen auf 60k gesetzt, sonst füllt die Erosion die Growth-Struktur auf");
+  }
   if (p.level == LV_FORMAT) applyFormat();
   else if (p.level == LV_TERRAIN) regenerateTerrain();
   else if (p.level == LV_EROSION) restartErosion();

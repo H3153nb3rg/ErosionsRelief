@@ -252,7 +252,8 @@ float[] growthField() {
   g = refineCurve(g, closed);
   growthX = g[0]; growthY = g[1]; growthClosed = closed;
 
-  float W = R * 0.5;
+  // Tafelberg: weiche Kante über halben Faltenabstand; Grat: schmaler Rücken mit tiefer Rinne dazwischen
+  float W = tafel ? R * 0.5 : R * 0.22;
   float[] d = curveDistance(g[0], g[1], closed, 3 * W);
   float[] f = new float[gw * gh];
   if (tafel) {

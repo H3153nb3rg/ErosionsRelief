@@ -61,6 +61,10 @@ aber deutlich länger (Raster 512 auf A2: etwa 15 s).
 (Radius der Interpolation, relativ zur langen Seite), Growth-Form (Tafelberg, Grat),
 Growth-Start (Kreis oder GPX-Pfad), Growth-Schritte (wie weit die Kurve wächst,
 ab etwa 500 füllt sie das Blatt), Growth-Abstand in mm (Faltenbreite).
+Growth-Strukturen vertragen weniger Erosion als Noise: Die Rinnen zwischen den Falten
+sind geschlossene Senken und laufen sonst mit Sediment voll. Beim Umschalten auf Growth
+werden die Tropfen deshalb auf 60k gesetzt. Parameter, die gerade nichts bewirken,
+sind im HUD ausgegraut, mit dem Grund in Klammern.
 
 **Terrain**: Seed, Noise-Skala, Oktaven, Verwirbelung, Plateau-Höhe und -Stärke, Randabfall.
 
